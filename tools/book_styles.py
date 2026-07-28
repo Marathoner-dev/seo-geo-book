@@ -16,12 +16,13 @@ BASE_HEADER = SKILL_DIR / "templates" / "base" / "Contents" / "header.xml"
 # ── 판형: 신국판 152 × 225 mm ──────────────────────────────────────────────
 PAGE_W = 43092          # 152mm
 PAGE_H = 63788          # 225mm
-MARGIN_LR = 5946        # 21mm
+MARGIN_LR = 5670        # 20mm (좌우 대칭, 제본 여백은 별도)
 MARGIN_TOP = 5670       # 20mm
 MARGIN_BOTTOM = 5100    # 18mm
 MARGIN_HEADER = 3969    # 14mm
 MARGIN_FOOTER = 3402    # 12mm
-BODY_W = PAGE_W - MARGIN_LR * 2   # 31200
+GUTTER = 1134           # 4mm 제본 여백 (맞쪽 — 홀짝 안쪽으로 번갈아 적용)
+BODY_W = PAGE_W - MARGIN_LR * 2 - GUTTER   # 30618
 
 # ── 폰트 ID ────────────────────────────────────────────────────────────────
 F_GOTHIC = 0   # 함초롬돋움
@@ -53,6 +54,8 @@ C_BOX_B = 27
 C_TBL_B = 28
 C_COVER_TAG = 29
 C_TOC_TITLE = 30
+C_RUNHEAD = 31    # 러닝헤드(머리말)
+C_HALFTITLE = 32  # 약표제지
 
 # ── paraPr ID 상수 ────────────────────────────────────────────────────────
 P_BODY = 20
@@ -77,6 +80,11 @@ P_COVER_SPACE = 38
 P_FOOTER = 39
 P_TOC_TITLE = 40
 P_TBL_NUM = 41        # 표 셀 - 가운데 정렬 본문
+P_HEAD_ODD = 42       # 러닝헤드 홀수쪽(바깥=오른쪽)
+P_HEAD_EVEN = 43      # 러닝헤드 짝수쪽(바깥=왼쪽)
+P_FOOT_ODD = 44       # 쪽번호 홀수쪽(바깥=오른쪽)
+P_FOOT_EVEN = 45      # 쪽번호 짝수쪽(바깥=왼쪽)
+P_TBLCAP = 46         # 표 캡션 라벨
 
 # ── borderFill ID 상수 ────────────────────────────────────────────────────
 B_NONE = 2
@@ -87,6 +95,7 @@ B_BOX = 6
 B_CODE = 7
 B_CHAPTER_RULE = 8
 B_HR = 9
+B_RUNHEAD = 10    # 머리말 하단 얇은 선
 
 ACCENT = "#2E6DA4"
 ACCENT_DARK = "#1F4E79"
@@ -122,7 +131,7 @@ def _para_pr(pid: int, align: str, line: int, *, left: int = 0, right: int = 0,
              prev: int = 0, nxt: int = 0, intent: int = 0,
              border: int = B_NONE, off: tuple[int, int, int, int] = (0, 0, 0, 0),
              connect: int = 0, page_break: int = 0, keep_next: int = 0,
-             keep_lines: int = 0) -> str:
+             keep_lines: int = 0, widow: int = 0) -> str:
     margin = (
         '<hh:margin>'
         f'<hc:intent value="{intent}" unit="HWPUNIT"/>'
@@ -139,7 +148,7 @@ def _para_pr(pid: int, align: str, line: int, *, left: int = 0, right: int = 0,
         f'<hh:align horizontal="{align}" vertical="BASELINE"/>'
         '<hh:heading type="NONE" idRef="0" level="0"/>'
         '<hh:breakSetting breakLatinWord="KEEP_WORD" breakNonLatinWord="BREAK_WORD" '
-        f'widowOrphan="0" keepWithNext="{keep_next}" keepLines="{keep_lines}" '
+        f'widowOrphan="{widow}" keepWithNext="{keep_next}" keepLines="{keep_lines}" '
         f'pageBreakBefore="{page_break}" lineWrap="BREAK"/>'
         '<hh:autoSpacing eAsianEng="0" eAsianNum="0"/>'
         '<hp:switch>'
@@ -215,6 +224,7 @@ def build_header() -> str:
                      width="0.12 mm", color="#C9CDD2", fill="#F5F6F7"),
         _border_fill(B_CHAPTER_RULE, bottom="SOLID", bottom_w="0.4 mm", bottom_c=ACCENT),
         _border_fill(B_HR, bottom="SOLID", bottom_w="0.12 mm", bottom_c="#BBBBBB"),
+        _border_fill(B_RUNHEAD, bottom="SOLID", bottom_w="0.12 mm", bottom_c="#CCCCCC"),
     ]
     src = re.sub(r'<hh:borderFills itemCnt="2">',
                  '<hh:borderFills itemCnt="%d">' % (2 + len(bfs)), src)
@@ -246,6 +256,8 @@ def build_header() -> str:
         _char_pr(C_TBL_B, 950, F_SERIF, bold=True, color="#111111"),
         _char_pr(C_COVER_TAG, 1000, F_GOTHIC, color="#6B6B6B"),
         _char_pr(C_TOC_TITLE, 2000, F_GOTHIC, bold=True, color=INK),
+        _char_pr(C_RUNHEAD, 850, F_GOTHIC, color="#8A8A8A", spacing=30),
+        _char_pr(C_HALFTITLE, 1600, F_GOTHIC, color="#555555", spacing=80),
     ]
     src = re.sub(r'<hh:charProperties itemCnt="7">',
                  '<hh:charProperties itemCnt="%d">' % (7 + len(cps)), src)
@@ -253,7 +265,7 @@ def build_header() -> str:
 
     # ── 4) paraPr 추가 ────────────────────────────────────────────────────
     pps = [
-        _para_pr(P_BODY, "JUSTIFY", 175, nxt=280),
+        _para_pr(P_BODY, "JUSTIFY", 175, nxt=280, widow=1),
         _para_pr(P_COVER_TITLE, "CENTER", 150, nxt=500),
         _para_pr(P_COVER_SUB, "CENTER", 160, nxt=300),
         _para_pr(P_PART_LABEL, "CENTER", 150, prev=6000, nxt=400, page_break=1, keep_next=1),
@@ -262,8 +274,8 @@ def build_header() -> str:
                  border=B_CHAPTER_RULE, off=(0, 0, 0, 220)),
         _para_pr(P_SECTION, "LEFT", 150, prev=800, nxt=260, keep_next=1),
         _para_pr(P_BOX, "JUSTIFY", 165, left=800, right=300, prev=320, nxt=320,
-                 border=B_BOX, off=(360, 300, 240, 240)),
-        _para_pr(P_LIST, "JUSTIFY", 170, left=800, intent=-600, nxt=160),
+                 border=B_BOX, off=(360, 300, 240, 240), widow=1),
+        _para_pr(P_LIST, "JUSTIFY", 170, left=800, intent=-600, nxt=160, widow=1),
         _para_pr(P_TBL_HEAD, "CENTER", 145),
         _para_pr(P_TBL, "LEFT", 145),
         _para_pr(P_CODE, "LEFT", 140, left=300, right=200,
@@ -281,6 +293,11 @@ def build_header() -> str:
         _para_pr(P_TOC_TITLE, "LEFT", 150, nxt=900, page_break=1, keep_next=1,
                  border=B_CHAPTER_RULE, off=(0, 0, 0, 220)),
         _para_pr(P_TBL_NUM, "CENTER", 145),
+        _para_pr(P_HEAD_ODD, "RIGHT", 130, border=B_RUNHEAD, off=(0, 0, 0, 150)),
+        _para_pr(P_HEAD_EVEN, "LEFT", 130, border=B_RUNHEAD, off=(0, 0, 0, 150)),
+        _para_pr(P_FOOT_ODD, "RIGHT", 130),
+        _para_pr(P_FOOT_EVEN, "LEFT", 130),
+        _para_pr(P_TBLCAP, "LEFT", 140, prev=320, nxt=100, keep_next=1),
     ]
     src = re.sub(r'<hh:paraProperties itemCnt="20">',
                  '<hh:paraProperties itemCnt="%d">' % (20 + len(pps)), src)
